@@ -79,11 +79,16 @@ export const useGameLogic = (difficulty = 'medium', mode = 'infinite', limit = 1
         } finally {
             setLoading(false)
         }
-    }, [mode, limit, mainCat, subCat])
+    }, [mode, limit, mainCat, subCat, difficulty])
 
     // Helper to generate options if not present
     const prepareQuestion = (eventData) => {
-        if (eventData.options) return eventData // Already processed
+        if (eventData.options || eventData.isSuicide) return eventData // Already processed
+
+        // SUICIDE MODE: No options, user must type
+        if (difficulty === 'suicide') {
+            return { ...eventData, isSuicide: true, options: [] }
+        }
 
         const correctYear = eventData.year
         const wrongs = new Set()
@@ -92,8 +97,8 @@ export const useGameLogic = (difficulty = 'medium', mode = 'infinite', limit = 1
         const generateWrongYear = (target) => {
             let diff
             switch (difficulty) {
-                case 'easy': diff = Math.floor(Math.random() * 50) + 20; break;
-                case 'hard': diff = Math.floor(Math.random() * 5) + 1; break;
+                case 'easy': diff = Math.floor(Math.random() * 60) + 30; break; // Broader range
+                case 'hard': diff = Math.floor(Math.random() * 5) + 1; break; // Tight range
                 case 'medium': default: diff = Math.floor(Math.random() * 15) + 5; break;
             }
             return Math.random() > 0.5 ? target + diff : target - diff

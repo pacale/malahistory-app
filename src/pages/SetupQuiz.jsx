@@ -10,11 +10,12 @@ export default function SetupQuiz() {
 
     // Core Config
     const [gameMode, setGameMode] = useState('single') // single, multi
+    const [difficulty, setDifficulty] = useState('medium') // easy, medium, hard, suicide
     const [selectedMain, setSelectedMain] = useState(null)
     const [selectedSub, setSelectedSub] = useState("ALL")
 
     // Time Config
-    const [timeMode, setTimeMode] = useState('timed') // timed, infinite
+    const [timeMode, setTimeMode] = useState('infinite') // timed, infinite
     const [customTime, setCustomTime] = useState(10) // Seconds per question
 
     // Question Limit
@@ -58,7 +59,9 @@ export default function SetupQuiz() {
         navigate(route, {
             state: {
                 mode: targetMode,
+                mode: targetMode,
                 config: {
+                    difficulty,
                     mainCat: selectedMain,
                     subCat: selectedSub,
                     limit: qLimit,
@@ -98,6 +101,23 @@ export default function SetupQuiz() {
                             label="VERSUS"
                             sub="2 GIOCATORI LOCALI"
                         />
+                    </div>
+                </Section>
+
+                {/* 1b. DIFFICULTY */}
+                <Section title="01b. LIVELLO MINACCIA">
+                    <div className="grid grid-cols-2 gap-2">
+                        {['easy', 'medium', 'hard', 'suicide'].map(lv => (
+                            <button
+                                key={lv}
+                                onClick={() => setDifficulty(lv)}
+                                className={`p-4 border-2 font-bold uppercase transition-all text-xs ${difficulty === lv
+                                    ? (lv === 'suicide' ? 'bg-destructive text-destructive-foreground border-destructive animate-pulse' : 'bg-primary text-primary-foreground border-primary')
+                                    : 'bg-card hover:bg-accent border-muted-foreground/30'}`}
+                            >
+                                {lv === 'suicide' ? '☠️ SUICIDIO' : lv}
+                            </button>
+                        ))}
                     </div>
                 </Section>
 

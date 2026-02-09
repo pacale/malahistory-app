@@ -11,11 +11,13 @@ export default function Quiz() {
     // Parse constraints
     const { mode, config } = location.state || { mode: 'infinite', config: {} }
 
+    const difficulty = config?.difficulty || 'medium'
+
     const {
         currentEvent, options, loading, score, p1Score, p2Score, currentPlayer,
         handleScoreUpdate, fetchNewQuestion, initSession, error,
         progress, totalQuestions, gameOver
-    } = useGameLogic('medium', mode, config?.limit, config?.mainCat, config?.subCat)
+    } = useGameLogic(difficulty, mode, config?.limit, config?.mainCat, config?.subCat)
 
     // Config Defaults
     const timeMode = config?.timeMode || 'timed'
@@ -24,6 +26,8 @@ export default function Quiz() {
     const [timeLeft, setTimeLeft] = useState(customTime)
     const [selected, setSelected] = useState(null)
     const [correctCount, setCorrectCount] = useState(0)
+    const [inputBuffer, setInputBuffer] = useState("") // For Suicide Mode
+    const [wrongAnswerInfo, setWrongAnswerInfo] = useState(null) // Store question info when wrong
 
     // Initial Setup
     useEffect(() => {
@@ -59,11 +63,17 @@ export default function Quiz() {
         if (currentEvent) {
             setTimeLeft(config?.customTime || 10)
             setSelected(null)
+            setInputBuffer("")
+            setWrongAnswerInfo(null)
         }
     }, [currentEvent])
 
     const handleTimeout = () => {
         setSelected({ timeout: true, isCorrect: false })
+        setWrongAnswerInfo({
+            year: currentEvent.year,
+            details: currentEvent.details
+        })
         // Show info modal (timeout is same as wrong)
     }
 
@@ -72,6 +82,14 @@ export default function Quiz() {
 
         const isCorrect = year === currentEvent.year
         setSelected({ year, isCorrect })
+
+        // Save current question info for modal display (prevents flash during animation)
+        if (!isCorrect) {
+            setWrongAnswerInfo({
+                year: currentEvent.year,
+                details: currentEvent.details
+            })
+        }
 
         if (isCorrect) {
             const timeBonus = timeMode === 'timed' ? Math.floor(timeLeft) : 0
@@ -96,6 +114,26 @@ export default function Quiz() {
 
     const handleNextAfterWrong = () => {
         fetchNewQuestion()
+    }
+
+    const handleNumpad = (val) => {
+        if (selected) return // locked
+
+        if (val === 'DEL') {
+            setInputBuffer(prev => prev.slice(0, -1))
+            return
+        }
+
+        if (val === 'OK') {
+            if (inputBuffer.length !== 4) return // Must be 4 digits
+            const year = parseInt(inputBuffer)
+            handleSelect(year)
+            return
+        }
+
+        if (inputBuffer.length < 4) {
+            setInputBuffer(prev => prev + val)
+        }
     }
 
     // GAME OVER SCREEN
@@ -221,38 +259,64 @@ export default function Quiz() {
                 </motion.div>
             </AnimatePresence>
 
-            {/* Options Grid */}
-            <div className="grid grid-cols-2 gap-4">
-                {options.map((year, idx) => {
-                    let statusClass = "trap-btn text-3xl h-32 w-full transition-all duration-200"
-                    if (selected) {
-                        if (selected.year === year) {
-                            statusClass += selected.isCorrect
-                                ? " bg-primary text-primary-foreground border-primary scale-105 z-10"
-                                : " bg-destructive text-destructive-foreground border-destructive"
-                        } else if (year === currentEvent?.year) {
-                            statusClass += " bg-primary text-primary-foreground opacity-50 scale-95"
-                        } else {
-                            statusClass += " opacity-20 scale-90 grayscale"
-                        }
-                    }
+            {/* Options Grid OR Numpad */}
+            {currentEvent?.isSuicide ? (
+                <div className="w-full max-w-sm mx-auto">
+                    {/* Display */}
+                    <div className={`text-center text-5xl font-black font-mono tracking-[1em] mb-8 p-4 border-b-4 ${selected ? (selected.isCorrect ? 'text-primary border-primary' : 'text-destructive border-destructive') : 'border-muted'}`}>
+                        {inputBuffer.padEnd(4, '_')}
+                    </div>
 
-                    return (
-                        <motion.button
-                            key={`${currentEvent?.id}-${year}-${idx}`} // Force clean render per question
-                            initial={{ opacity: 0, y: 20 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: idx * 0.05 }}
-                            whileTap={{ scale: 0.98 }}
-                            onClick={() => handleSelect(year)}
-                            className={statusClass}
-                            disabled={selected !== null}
-                        >
-                            {year}
-                        </motion.button>
-                    )
-                })}
-            </div>
+                    {/* Numpad */}
+                    <div className="grid grid-cols-3 gap-2">
+                        {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => (
+                            <button
+                                key={n}
+                                onClick={() => handleNumpad(n.toString())}
+                                className="trap-btn text-2xl h-16 active:bg-primary active:text-primary-foreground"
+                                disabled={selected !== null}
+                            >
+                                {n}
+                            </button>
+                        ))}
+                        <button onClick={() => handleNumpad('DEL')} className="trap-btn text-xl h-16 text-destructive border-destructive" disabled={selected !== null}>DEL</button>
+                        <button onClick={() => handleNumpad('0')} className="trap-btn text-2xl h-16 active:bg-primary active:text-primary-foreground" disabled={selected !== null}>0</button>
+                        <button onClick={() => handleNumpad('OK')} className="trap-btn text-xl h-16 bg-primary text-primary-foreground" disabled={selected !== null || inputBuffer.length < 4}>OK</button>
+                    </div>
+                </div>
+            ) : (
+                <div className="grid grid-cols-2 gap-4">
+                    {options.map((year, idx) => {
+                        let statusClass = "trap-btn text-3xl h-32 w-full transition-all duration-200"
+                        if (selected) {
+                            if (selected.year === year) {
+                                statusClass += selected.isCorrect
+                                    ? " bg-primary text-primary-foreground border-primary scale-105 z-10"
+                                    : " bg-destructive text-destructive-foreground border-destructive"
+                            } else if (year === currentEvent?.year) {
+                                statusClass += " bg-primary text-primary-foreground opacity-50 scale-95"
+                            } else {
+                                statusClass += " opacity-20 scale-90 grayscale"
+                            }
+                        }
+
+                        return (
+                            <motion.button
+                                key={`${currentEvent?.id}-${year}-${idx}`} // Force clean render per question
+                                initial={{ opacity: 0, y: 20 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ delay: idx * 0.05 }}
+                                whileTap={{ scale: 0.98 }}
+                                onClick={() => handleSelect(year)}
+                                className={statusClass}
+                                disabled={selected !== null}
+                            >
+                                {year}
+                            </motion.button>
+                        )
+                    })}
+                </div>
+            )}
 
             {/* INFO MODAL OVERLAY ON WRONG ANSWER */}
             <AnimatePresence>
@@ -270,9 +334,9 @@ export default function Quiz() {
                             className="w-full max-w-sm border-4 border-destructive bg-card p-6 shadow-[8px_8px_0px_0px_currentColor] text-center"
                         >
                             <h2 className="text-6xl font-black text-destructive uppercase mb-2">WRONG</h2>
-                            <div className="text-4xl font-black mb-4">{currentEvent.year}</div>
+                            <div className="text-4xl font-black mb-4">{wrongAnswerInfo?.year || currentEvent.year}</div>
                             <p className="font-mono text-sm leading-relaxed mb-8 uppercase">
-                                {currentEvent.details || "DATA CORRUPTED // NO DETAILS AVAILABLE"}
+                                {wrongAnswerInfo?.details || currentEvent.details || "DATA CORRUPTED // NO DETAILS AVAILABLE"}
                             </p>
 
                             <button onClick={handleNextAfterWrong} className="trap-btn w-full bg-destructive text-destructive-foreground hover:bg-destructive/90">

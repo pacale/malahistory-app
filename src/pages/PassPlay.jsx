@@ -11,27 +11,33 @@ export default function PassPlay() {
     // Parse constraints
     const { mode, config } = location.state || { mode: 'multi', config: {} }
 
+    const difficulty = config?.difficulty || 'medium'
+
     const {
         currentEvent, options, loading, p1Score, p2Score, currentPlayer,
         handleScoreUpdate, fetchNewQuestion, initSession, error,
         progress, totalQuestions, gameOver, phase, confirmTransition
-    } = useGameLogic('medium', mode, config?.limit, config?.mainCat, config?.subCat)
+    } = useGameLogic(difficulty, mode, config?.limit, config?.mainCat, config?.subCat)
 
     // Config Defaults
     const timeMode = config?.timeMode || 'timed'
     const customTime = config?.customTime || 10
 
     const [timeLeft, setTimeLeft] = useState(customTime)
-    const [selected, setSelected] = useState(null)
+    const [selected, setSelected] = useState(null) // { year, isCorrect, eventId }
 
     // Initial Setup
     useEffect(() => {
         initSession()
     }, [initSession])
 
+    // Derived Selection State (prevents stale render)
+    // If we have a selection but it belongs to a different (old) event, treat as null
+    const effectiveSelected = (selected && currentEvent && selected.eventId === currentEvent.id) ? selected : null
+
     // Timer Logic
     useEffect(() => {
-        if (loading || selected !== null || gameOver || phase !== 'playing' || !currentEvent || timeMode === 'infinite') return
+        if (loading || effectiveSelected !== null || gameOver || phase !== 'playing' || !currentEvent || timeMode === 'infinite') return
 
         const timer = setInterval(() => {
             setTimeLeft(prev => {
@@ -44,33 +50,47 @@ export default function PassPlay() {
         }, 100)
 
         return () => clearInterval(timer)
-    }, [loading, selected, gameOver, phase, currentEvent, timeMode])
+    }, [loading, effectiveSelected, gameOver, phase, currentEvent, timeMode])
 
     // Timeout Check
     useEffect(() => {
-        if (timeMode === 'timed' && timeLeft === 0 && selected === null && !gameOver && phase === 'playing' && currentEvent) {
+        if (timeMode === 'timed' && timeLeft === 0 && effectiveSelected === null && !gameOver && phase === 'playing' && currentEvent) {
             handleTimeout()
         }
-    }, [timeLeft, selected, gameOver, phase, currentEvent])
+    }, [timeLeft, effectiveSelected, gameOver, phase, currentEvent])
 
     // Reset local state for next question
     useEffect(() => {
         if (currentEvent) {
             setTimeLeft(config?.customTime || 10)
+            // Use local state setter to clear, though effectiveSelected handles the visual part
             setSelected(null)
+            setInputBuffer("")
         }
     }, [currentEvent, phase])
 
     const handleTimeout = () => {
-        setSelected({ timeout: true, isCorrect: false })
-        // Show info modal (timeout is same as wrong)
+        if (!currentEvent) return
+        setSelected({
+            timeout: true,
+            isCorrect: false,
+            eventId: currentEvent.id,
+            correctYear: currentEvent.year,
+            details: currentEvent.details
+        })
     }
 
     const handleSelect = (year) => {
-        if (selected !== null) return // debounce
+        if (effectiveSelected !== null || !currentEvent) return // debounce
 
         const isCorrect = year === currentEvent.year
-        setSelected({ year, isCorrect })
+        setSelected({
+            year,
+            isCorrect,
+            eventId: currentEvent.id,
+            correctYear: currentEvent.year,
+            details: currentEvent.details
+        })
 
         if (isCorrect) {
             const timeBonus = timeMode === 'timed' ? Math.floor(timeLeft) : 0
@@ -93,7 +113,32 @@ export default function PassPlay() {
     }
 
     const handleNextAfterWrong = () => {
+        // We do NOT clear selected/inputBuffer here.
+        // We let fetchNewQuestion change the event.
+        // The useEffect [currentEvent] will then reset the state.
+        // This ensures 'effectiveSelected' remains valid (pointing to old event) 
+        // while the Modal is exiting, preventing visual glitches.
         fetchNewQuestion()
+    }
+
+    const handleNumpad = (val) => {
+        if (effectiveSelected) return // locked
+
+        if (val === 'DEL') {
+            setInputBuffer(prev => prev.slice(0, -1))
+            return
+        }
+
+        if (val === 'OK') {
+            if (inputBuffer.length !== 4) return // Must be 4 digits
+            const year = parseInt(inputBuffer)
+            handleSelect(year)
+            return
+        }
+
+        if (inputBuffer.length < 4) {
+            setInputBuffer(prev => prev + val)
+        }
     }
 
     // --- RENDER PASS & PLAY TRANSITION ---
@@ -234,43 +279,71 @@ export default function PassPlay() {
                 </motion.div>
             </AnimatePresence>
 
-            {/* Options Grid */}
-            <div className="grid grid-cols-2 gap-4 md:gap-6">
-                {options.map((year, idx) => {
-                    let statusClass = "trap-btn text-4xl h-32 w-full transition-all duration-200"
+            {/* Options Grid OR Numpad - Keyed to force remount on question change */}
+            <div className="w-full max-w-4xl mx-auto" key={currentEvent?.id}>
+                {currentEvent?.isSuicide ? (
+                    <div className="w-full max-w-sm mx-auto">
+                        {/* Display */}
+                        <div className={`text-center text-5xl font-black font-mono tracking-[1em] mb-8 p-4 border-b-4 ${effectiveSelected ? (effectiveSelected.isCorrect ? 'text-primary border-primary' : 'text-destructive border-destructive') : 'border-muted'}`}>
+                            {inputBuffer.padEnd(4, '_')}
+                        </div>
 
-                    if (selected) {
-                        if (selected.year === year) {
-                            statusClass += selected.isCorrect
-                                ? " bg-primary text-primary-foreground border-primary scale-105 z-10 shadow-[0_0_20px_rgba(var(--primary),0.5)]"
-                                : " bg-destructive text-destructive-foreground border-destructive"
-                        } else if (year === currentEvent?.year) {
-                            statusClass += " bg-primary text-primary-foreground opacity-50 scale-95"
-                        } else {
-                            statusClass += " opacity-20 scale-90 grayscale"
-                        }
-                    }
+                        {/* Numpad */}
+                        <div className="grid grid-cols-3 gap-2">
+                            {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => (
+                                <button
+                                    key={n}
+                                    onClick={() => handleNumpad(n.toString())}
+                                    className="trap-btn text-2xl h-16 active:bg-primary active:text-primary-foreground"
+                                    disabled={effectiveSelected !== null}
+                                >
+                                    {n}
+                                </button>
+                            ))}
+                            <button onClick={() => handleNumpad('DEL')} className="trap-btn text-xl h-16 text-destructive border-destructive" disabled={effectiveSelected !== null}>DEL</button>
+                            <button onClick={() => handleNumpad('0')} className="trap-btn text-2xl h-16 active:bg-primary active:text-primary-foreground" disabled={effectiveSelected !== null}>0</button>
+                            <button onClick={() => handleNumpad('OK')} className="trap-btn text-xl h-16 bg-primary text-primary-foreground" disabled={effectiveSelected !== null || inputBuffer.length < 4}>OK</button>
+                        </div>
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-2 gap-4 md:gap-6">
+                        {options.map((year, idx) => {
+                            let statusClass = "trap-btn text-4xl h-32 w-full transition-all duration-200"
 
-                    return (
-                        <motion.button
-                            key={`${currentEvent?.id}-${year}-${idx}`}
-                            initial={{ opacity: 0, y: 20 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: idx * 0.05 }}
-                            whileTap={{ scale: 0.98 }}
-                            onClick={() => handleSelect(year)}
-                            className={statusClass}
-                            disabled={selected !== null}
-                        >
-                            {year}
-                        </motion.button>
-                    )
-                })}
+                            if (effectiveSelected) {
+                                if (effectiveSelected.year === year) {
+                                    statusClass += effectiveSelected.isCorrect
+                                        ? " bg-primary text-primary-foreground border-primary scale-105 z-10 shadow-[0_0_20px_rgba(var(--primary),0.5)]"
+                                        : " bg-destructive text-destructive-foreground border-destructive"
+                                } else if (year === currentEvent?.year) {
+                                    statusClass += " bg-primary text-primary-foreground opacity-50 scale-95"
+                                } else {
+                                    statusClass += " opacity-20 scale-90 grayscale"
+                                }
+                            }
+
+                            return (
+                                <motion.button
+                                    key={`${currentEvent?.id}-${year}-${idx}`}
+                                    initial={{ opacity: 0, y: 20 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    transition={{ delay: idx * 0.05 }}
+                                    whileTap={{ scale: 0.98 }}
+                                    onClick={() => handleSelect(year)}
+                                    className={statusClass}
+                                    disabled={effectiveSelected !== null}
+                                >
+                                    {year}
+                                </motion.button>
+                            )
+                        })}
+                    </div>
+                )}
             </div>
 
             {/* INFO MODAL OVERLAY ON WRONG ANSWER */}
             <AnimatePresence>
-                {selected && !selected.isCorrect && (
+                {effectiveSelected && !effectiveSelected.isCorrect && (
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
@@ -285,11 +358,11 @@ export default function PassPlay() {
                         >
                             <h2 className="text-7xl font-black text-destructive uppercase mb-4 tracking-tighter loading-none">ERRATO</h2>
                             <div className="text-2xl font-bold mb-2 uppercase tracking-widest">Era il</div>
-                            <div className="text-6xl font-black mb-6">{currentEvent.year}</div>
+                            <div className="text-6xl font-black mb-6">{effectiveSelected.correctYear}</div>
 
                             <div className="bg-destructive/10 p-4 border-l-4 border-destructive text-left mb-8">
                                 <p className="font-mono text-xs leading-relaxed uppercase opacity-80">
-                                    {currentEvent.details || "Dati sensibili non disponibili per questo evento."}
+                                    {effectiveSelected.details || "Dati sensibili non disponibili per questo evento."}
                                 </p>
                             </div>
 
