@@ -14,6 +14,7 @@ export const useGameLogic = (difficulty = 'medium', mode = 'infinite', limit = 1
     const [progress, setProgress] = useState(0)
     const [totalQuestions, setTotalQuestions] = useState(limit)
     const [gameOver, setGameOver] = useState(false)
+    const [phase, setPhase] = useState('playing') // playing, transition
 
     // Multiplayer State
     const [currentPlayer, setCurrentPlayer] = useState(1) // 1 or 2
@@ -27,6 +28,7 @@ export const useGameLogic = (difficulty = 'medium', mode = 'infinite', limit = 1
         setSessionQueue([])
         setProgress(0)
         setGameOver(false)
+        setPhase('playing')
         setScore(0)
         setP1Score(0)
         setP2Score(0)
@@ -59,10 +61,14 @@ export const useGameLogic = (difficulty = 'medium', mode = 'infinite', limit = 1
 
                 // If multiplayer, maybe double the limit or ensure even number?
                 // Or just play until limit. User sets Total Questions.
-                const queue = shuffled.slice(0, limit)
-                setTotalQuestions(queue.length)
-                setSessionQueue(queue)
-                if (queue.length > 0) processQuestion(queue[0])
+                // Pre-generate options for fairness in Multi/Custom
+                const processedQueue = shuffled.slice(0, limit).map(event => {
+                    return prepareQuestion(event)
+                })
+
+                setTotalQuestions(processedQueue.length)
+                setSessionQueue(processedQueue)
+                if (processedQueue.length > 0) processQuestion(processedQueue[0])
             } else {
                 // Infinite
                 fetchNewQuestion()
@@ -75,7 +81,10 @@ export const useGameLogic = (difficulty = 'medium', mode = 'infinite', limit = 1
         }
     }, [mode, limit, mainCat, subCat])
 
-    const processQuestion = (eventData) => {
+    // Helper to generate options if not present
+    const prepareQuestion = (eventData) => {
+        if (eventData.options) return eventData // Already processed
+
         const correctYear = eventData.year
         const wrongs = new Set()
         let attempts = 0
@@ -99,26 +108,50 @@ export const useGameLogic = (difficulty = 'medium', mode = 'infinite', limit = 1
         let allOptions = [correctYear, ...Array.from(wrongs)]
         allOptions.sort(() => Math.random() - 0.5);
 
-        setCurrentEvent(eventData)
-        setOptions(allOptions)
+        return { ...eventData, options: allOptions }
+    }
+
+    const processQuestion = (eventData) => {
+        const processed = prepareQuestion(eventData)
+        setCurrentEvent(processed)
+        setOptions(processed.options)
         setLoading(false)
     }
 
     const fetchNewQuestion = useCallback(async () => {
         if (mode === 'custom' || mode === 'multi') {
-            const nextIndex = progress + 1
-            if (nextIndex >= totalQuestions) {
-                setGameOver(true)
-                return
-            }
-
-            // Switch Player if Multi
+            // Multi Mode Logic: Sequential P1 -> P2
             if (mode === 'multi') {
-                setCurrentPlayer(prev => prev === 1 ? 2 : 1)
-            }
+                // Check if we reached the end of Player 1's turn
+                // Limit is totalQuestions (e.g., 10)
+                if (progress + 1 === totalQuestions && currentPlayer === 1) {
+                    setPhase('transition')
+                    setCurrentPlayer(2)
+                    // Do NOT increment progress yet, waiting for confirm
+                    return
+                }
 
-            setProgress(nextIndex)
-            processQuestion(sessionQueue[nextIndex])
+                // If P2 finishes
+                if (progress + 1 >= totalQuestions * 2) {
+                    setGameOver(true)
+                    return
+                }
+
+                // Normal next question
+                const effectiveIndex = (progress + 1) % totalQuestions
+                setProgress(prev => prev + 1)
+                processQuestion(sessionQueue[effectiveIndex])
+
+            } else {
+                // Custom Single Player
+                const nextIndex = progress + 1
+                if (nextIndex >= totalQuestions) {
+                    setGameOver(true)
+                    return
+                }
+                setProgress(nextIndex)
+                processQuestion(sessionQueue[nextIndex])
+            }
         } else {
             // Infinite
             setLoading(true)
@@ -146,6 +179,20 @@ export const useGameLogic = (difficulty = 'medium', mode = 'infinite', limit = 1
         }
     }
 
+    const confirmTransition = () => {
+        if (phase === 'transition') {
+            setPhase('playing')
+            // Start P2
+            // Progress is currently limit-1 (last index of P1). 
+            // We want P2 to start at Q1, which corresponds to progress = limit
+            // Our math in fetchNewQuestion for next question was:
+            // effectiveIndex = (progress + 1) % totalQuestions
+            // We need to simulate that we are now at "limit" count
+            setProgress(prev => prev + 1)
+            processQuestion(sessionQueue[0])
+        }
+    }
+
     return {
         currentEvent,
         options,
@@ -160,6 +207,8 @@ export const useGameLogic = (difficulty = 'medium', mode = 'infinite', limit = 1
         error,
         progress,
         totalQuestions,
-        gameOver
+        gameOver,
+        phase,
+        confirmTransition
     }
 }

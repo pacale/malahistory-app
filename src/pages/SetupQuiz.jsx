@@ -53,8 +53,9 @@ export default function SetupQuiz() {
         // If single -> 'custom' (since we are setting limits etc)
         // If multi -> 'multi'
         const targetMode = gameMode === 'multi' ? 'multi' : 'custom'
+        const route = gameMode === 'multi' ? '/pass-play' : '/quiz'
 
-        navigate('/quiz', {
+        navigate(route, {
             state: {
                 mode: targetMode,
                 config: {
