@@ -174,7 +174,7 @@ export default function Quiz() {
 
                 <div className="flex gap-4">
                     <button onClick={() => navigate('/')} className="trap-btn">Home</button>
-                    <button onClick={() => window.location.reload()} className="trap-btn bg-foreground text-background">Replay</button>
+                    <button onClick={() => navigate('/setup')} className="trap-btn bg-foreground text-background">Replay</button>
                 </div>
             </div>
         )

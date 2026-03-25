@@ -48,7 +48,7 @@ export const useGameLogic = (difficulty = 'medium', mode = 'infinite', limit = 1
             // If infinite, we fetch one by one.
             // If custom or multi, we fetch queue.
             if (mode === 'custom' || mode === 'multi') {
-                const { data, error } = await query.limit(100) // reasonable cap
+                const { data, error } = await query.limit(Math.max(limit, 100)) // fetch at least 100, or more if needed
                 if (error) throw error
                 if (!data || data.length === 0) throw new Error('No events found.')
 
@@ -111,7 +111,11 @@ export const useGameLogic = (difficulty = 'medium', mode = 'infinite', limit = 1
         }
 
         let allOptions = [correctYear, ...Array.from(wrongs)]
-        allOptions.sort(() => Math.random() - 0.5);
+        // Fisher-Yates shuffle per distribuzione uniforme
+        for (let i = allOptions.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [allOptions[i], allOptions[j]] = [allOptions[j], allOptions[i]];
+        }
 
         return { ...eventData, options: allOptions }
     }

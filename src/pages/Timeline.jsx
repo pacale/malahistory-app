@@ -70,9 +70,14 @@ export default function Timeline() {
             const { data, error } = await supabase.from('historical_events').select('*').limit(50); // Get a batch then shuffle locally
             if (error) throw error;
 
-            // Shuffle and pick 5
-            const shuffled = data.sort(() => 0.5 - Math.random()).slice(0, 5);
-            setItems(shuffled);
+            // Fisher-Yates shuffle per distribuzione uniforme
+            const shuffled = [...data];
+            for (let i = shuffled.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+            const selected = shuffled.slice(0, 5);
+            setItems(selected);
         } catch (err) {
             console.error(err);
         } finally {
