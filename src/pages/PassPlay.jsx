@@ -25,6 +25,7 @@ export default function PassPlay() {
 
     const [timeLeft, setTimeLeft] = useState(customTime)
     const [selected, setSelected] = useState(null) // { year, isCorrect, eventId }
+    const [inputBuffer, setInputBuffer] = useState("") // For Suicide Mode numpad
 
     // Initial Setup
     useEffect(() => {

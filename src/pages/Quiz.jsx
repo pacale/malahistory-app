@@ -28,6 +28,8 @@ export default function Quiz() {
     const [correctCount, setCorrectCount] = useState(0)
     const [inputBuffer, setInputBuffer] = useState("") // For Suicide Mode
     const [wrongAnswerInfo, setWrongAnswerInfo] = useState(null) // Store question info when wrong
+    const [menuOpen, setMenuOpen] = useState(false) // In-game menu
+    const [paused, setPaused] = useState(false) // Pause state
 
     // Initial Setup
     useEffect(() => {
@@ -36,7 +38,7 @@ export default function Quiz() {
 
     // Timer Logic
     useEffect(() => {
-        if (loading || selected !== null || gameOver || !currentEvent || timeMode === 'infinite') return
+        if (loading || selected !== null || gameOver || !currentEvent || timeMode === 'infinite' || paused) return
 
         const timer = setInterval(() => {
             setTimeLeft(prev => {
@@ -49,7 +51,7 @@ export default function Quiz() {
         }, 100)
 
         return () => clearInterval(timer)
-    }, [loading, selected, gameOver, currentEvent, timeMode])
+    }, [loading, selected, gameOver, currentEvent, timeMode, paused])
 
     // Timeout Check
     useEffect(() => {
@@ -216,19 +218,78 @@ export default function Quiz() {
                 </div>
 
                 {/* Progress / Timer */}
-                <div className="text-right">
+                <div className="text-center">
                     <span className="text-[10px] font-mono uppercase text-muted-foreground block tracking-wider">
                         {mode === 'infinite' ? 'Infinite Run' : `Q ${progress + 1} / ${totalQuestions}`}
                     </span>
                     {timeMode === 'timed' ? (
-                        <span className={`text-4xl font-black leading-none tabular-nums tracking-tighter ${timeLeft < 3 ? 'text-destructive animate-pulse' : ''}`}>
-                            {timeLeft.toFixed(1)}s
+                        <span className={`text-4xl font-black leading-none tabular-nums tracking-tighter ${timeLeft < 3 ? 'text-destructive animate-pulse' : ''} ${paused ? 'opacity-50' : ''}`}>
+                            {paused ? '⏸' : `${timeLeft.toFixed(1)}s`}
                         </span>
                     ) : (
                         <span className="text-2xl font-black">∞</span>
                     )}
                 </div>
+
+                {/* Menu Button */}
+                {mode !== 'multi' && (
+                    <div className="relative">
+                        <button 
+                            onClick={() => { setMenuOpen(!menuOpen); if (!menuOpen) setPaused(true); }}
+                            className="trap-btn px-3 py-2 text-xl"
+                        >
+                            ☰
+                        </button>
+                    </div>
+                )}
             </div>
+
+            {/* In-Game Menu Overlay */}
+            <AnimatePresence>
+                {menuOpen && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 flex items-center justify-center bg-background/95 p-6"
+                    >
+                        <motion.div
+                            initial={{ scale: 0.9, y: 20 }}
+                            animate={{ scale: 1, y: 0 }}
+                            exit={{ scale: 0.9, y: 20 }}
+                            className="w-full max-w-sm border-4 border-primary bg-card p-6 shadow-[8px_8px_0px_0px_currentColor] text-center space-y-4"
+                        >
+                            <h2 className="text-4xl font-black uppercase mb-6">PAUSA</h2>
+                            
+                            <button 
+                                onClick={() => { setMenuOpen(false); setPaused(false); }}
+                                className="trap-btn w-full bg-primary text-primary-foreground text-xl py-4"
+                            >
+                                ▶ RIPRENDI
+                            </button>
+                            
+                            <button 
+                                onClick={() => navigate('/setup')}
+                                className="trap-btn w-full text-lg py-3"
+                            >
+                                🔄 NUOVO QUIZ
+                            </button>
+                            
+                            <button 
+                                onClick={() => navigate('/')}
+                                className="trap-btn w-full text-lg py-3"
+                            >
+                                🏠 HOME
+                            </button>
+                            
+                            <div className="border-t-2 border-dashed border-muted pt-4 mt-4">
+                                <p className="text-xs font-mono text-muted-foreground mb-2">PUNTEGGIO ATTUALE: {score}</p>
+                                <p className="text-xs font-mono text-muted-foreground">RISPOSTE CORRETTE: {correctCount}/{progress}</p>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
             {/* Question Card */}
             <AnimatePresence mode="wait">
