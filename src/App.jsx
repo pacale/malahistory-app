@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { Analytics } from '@vercel/analytics/react'
 import Layout from './components/Layout'
 import Home from './pages/Home'
 import Quiz from './pages/Quiz'
@@ -18,6 +19,7 @@ export default function App() {
           <Route path="/setup" element={<SetupQuiz />} />
         </Route>
       </Routes>
+      <Analytics />
     </BrowserRouter>
   )
 }
